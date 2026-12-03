@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ระบบบันทึกฟอกเลือด</title>
+<link rel="icon" type="image/png" href="assets/logo_meya.png">
+<!-- Fonts and libraries are stored in vendor/ so the app works without internet -->
+<link rel="stylesheet" href="vendor/fonts.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>ระบบบันทึกฟอกเลือด</h1>
+      <p class="sub">เวชระเบียนคนไข้ บันทึกการฟอกเลือด รายงานรายเดือน และตรวจ Statement COCD/SOCD ข้อมูลทั้งหมดเก็บในเบราว์เซอร์ของเครื่องนี้เท่านั้น</p>
+    </div>
+    <div class="topright">
+      <a class="credit" href="https://meya.co.th/" target="_blank" rel="noopener" title="ไปที่ meya.co.th">
+        <img src="assets/logo_meya.png" alt="มียา" onerror="this.hidden=true">
+        <span><span class="by">พัฒนาโดย · v1.21</span><b>โอมหางานไตเทียม x มียา.com</b></span>
+      </a>
+      <div class="storebadge" id="storeBadge"></div>
+    </div>
+  </header>
+
+  <div class="nag" id="nag" hidden></div>
+
+  <nav class="apptabs" aria-label="เมนูหลัก">
+    <button type="button" data-page="report">รายงาน</button>
+    <button type="button" data-page="sessions">บันทึกการฟอก</button>
+    <button type="button" data-page="qi">ตัวชี้วัดคุณภาพ</button>
+    <button type="button" data-page="patients">เวชระเบียน</button>
+    <button type="button" data-page="stm">ตรวจ STM</button>
+    <button type="button" data-page="pay">ค่าแรง</button>
+    <button type="button" data-page="unit">ตั้งค่าหน่วย</button>
+    <button type="button" data-page="backup">สำรองข้อมูล</button>
+  </nav>
+
+  <!-- ================= SESSIONS ================= -->
+  <section class="panel page" id="page-sessions">
+    <div class="row between">
+      <div class="row datebar">
+        <button class="btn" type="button" id="dPrev" aria-label="วันก่อนหน้า">‹</button>
+        <span id="dDateBox"></span>
+        <button class="btn" type="button" id="dNext" aria-label="วันถัดไป">›</button>
+        <button class="btn" type="button" id="dToday">วันนี้</button>
+        <span class="daylabel" id="dLabel"></span>
+      </div>
+      <div class="row" id="dayActions"></div><input type="file" id="sImportFile" accept=".xlsx,.xls" hidden>
+    </div>
+    <div class="daystate" id="dayState"></div>
+    <div class="roundtabs" role="tablist" id="roundTabs"></div>
+    <div id="roundBody"></div>
+  </section>
+
+  <!-- ================= PATIENTS ================= -->
+  <section class="panel page" id="page-patients" hidden>
+    <div class="impbar">
+      <div class="imptext"><b>นำเข้าเวชระเบียนจากไฟล์ Excel</b><span class="muted small">เพิ่มคนไข้ใหม่ต่อจากที่มีในระบบ ระบบตรวจคนไข้ซ้ำ (HN, เลขบัตรประชาชน, ชื่อ-สกุล) และให้ดูก่อนยืนยันนำเข้า</span></div>
+      <div class="row"><button class="btn" type="button" id="tplDownload">ดาวน์โหลด Template</button><button class="btn primary" type="button" id="tplPick">อัพโหลดไฟล์เวชระเบียน</button></div>
+      <input type="file" id="tplFile" accept=".xlsx,.xls">
+    </div>
+    <div class="pgrid">
+      <div class="plist">
+        <div class="row between">
+          <h2>เวชระเบียน <span class="muted small" id="pCount"></span></h2>
+          <button class="btn primary" type="button" id="pNew">+ ลงทะเบียนใหม่</button>
+        </div>
+        <div class="row">
+          <input class="search" id="pSearch" type="search" placeholder="ค้นหา HN ชื่อ หรือเลขบัตร">
+          <select class="sel" id="pFScheme" aria-label="กรองสิทธิ์"></select>
+          <select class="sel" id="pFActive" aria-label="กรองสถานะ"><option value="1">ใช้งานอยู่</option><option value="0">ปิดใช้งาน</option><option value="">ทั้งหมด</option></select>
+        </div>
+        <div id="pIncomplete"></div>
+        <div class="tablebox plisttable"><table>
+          <thead><tr><th>HN</th><th>ชื่อ-สกุล / เลขบัตร · วันเกิด</th><th>สิทธิ์ / ยา EPO</th><th>แพทย์ / ฟอกล่าสุด</th></tr></thead>
+          <tbody id="pBody"></tbody>
+        </table></div>
+      </div>
+      <div class="pform" id="pFormBox">
+        <form id="pForm" novalidate>
+          <div class="row between"><div><h2 id="pFormTitle">ลงทะเบียนคนไข้ใหม่</h2><span class="muted small" id="pFormMeta"></span></div><button class="btn primary" type="button" id="pEdit" hidden>แก้ไข</button></div>
+          <fieldset><legend>ข้อมูลคนไข้</legend>
+            <div class="form f3">
+              <label class="f">HN *<input id="f_hn" class="mono" inputmode="numeric" autocomplete="off" required></label>
+              <label class="f">เลขบัตรประชาชน<input id="f_cid" class="mono" inputmode="numeric" maxlength="17" autocomplete="off" placeholder="13 หลัก"></label>
+              <label class="f">วันเกิด<input id="f_dob" class="mono" placeholder="วว/ดด/ปปปป (พ.ศ.)" title="วว/ดด/ปปปป พ.ศ." autocomplete="off"><span class="hint2" id="f_age"></span></label>
+            </div>
+            <div class="form fname3">
+              <label class="f">คำนำหน้า<input id="f_prefix" list="dlPrefix" autocomplete="off"></label>
+              <label class="f">ชื่อ *<input id="f_fname" autocomplete="off" required></label>
+              <label class="f">นามสกุล<input id="f_lname" autocomplete="off"></label>
+            </div>
+          </fieldset>
+          <fieldset><legend>สิทธิ์และยา</legend>
+            <div class="form">
+              <label class="f">สิทธิ์ที่ใช้เบิก *<select id="f_scheme"></select></label>
+              <label class="f" id="f_otherBox" hidden>ระบุสิทธิ์อื่นๆ<input id="f_schemeOther" autocomplete="off"></label>
+              <label class="f">ยา EPO<select id="f_drug"></select><span class="hint2">แสดงเฉพาะยาที่ใช้กับสิทธิ์นี้ได้</span></label>
+            </div>
+          </fieldset>
+          <fieldset><legend>แพทย์ประจำตัว</legend>
+            <div class="form">
+              <label class="f wide">แพทย์ประจำตัว<select id="f_docId"></select><span class="hint2" id="f_docHint"></span></label>
+            </div>
+            <span class="hint2">เลือกจากรายชื่อแพทย์ที่ลงทะเบียนไว้ (ด้านล่าง “รายชื่อแพทย์”) · ใช้เป็นแพทย์ตั้งต้นในหน้าบันทึกการฟอก</span>
+          </fieldset>
+          <fieldset><legend>การติดต่อ</legend>
+            <div class="form">
+              <label class="f">เบอร์ติดต่อคนไข้<input id="f_phone" inputmode="tel" autocomplete="off"></label>
+            </div>
+            <div class="form ec">
+              <label class="f">ผู้ติดต่อฉุกเฉิน 1<input id="f_ec1Name" autocomplete="off"></label>
+              <label class="f">ความสัมพันธ์<input id="f_ec1Rel" list="dlRel" autocomplete="off"></label>
+              <label class="f">เบอร์โทร<input id="f_ec1Phone" inputmode="tel" autocomplete="off"></label>
+            </div>
+            <div class="form ec">
+              <label class="f">ผู้ติดต่อฉุกเฉิน 2<input id="f_ec2Name" autocomplete="off"></label>
+              <label class="f">ความสัมพันธ์<input id="f_ec2Rel" list="dlRel" autocomplete="off"></label>
+              <label class="f">เบอร์โทร<input id="f_ec2Phone" inputmode="tel" autocomplete="off"></label>
+            </div>
+          </fieldset>
+          <fieldset><legend>การเสียชีวิต</legend>
+            <div class="form">
+              <label class="f">Expired date (วันที่เสียชีวิต)<span id="f_deathDateBox"></span></label>
+              <label class="f" style="grid-column:span 2">สถานที่เสียชีวิต<input id="f_deathPlace" autocomplete="off"></label>
+              <label class="f wide">สาเหตุ (บันทึกการเสียชีวิต)<textarea id="f_deathCause" rows="3"></textarea></label>
+            </div>
+          </fieldset>
+          <fieldset><legend>อื่นๆ</legend>
+            <div class="form">
+              <label class="f wide">หมายเหตุ<input id="f_note" autocomplete="off"></label>
+              <label class="f chk"><input type="checkbox" id="f_active" checked> ใช้งานอยู่</label>
+            </div>
+          </fieldset>
+          <p class="formerr" id="pErr" hidden></p>
+          <div class="row between">
+            <button class="btn danger" type="button" id="pDelete" hidden>ลบ</button>
+            <div class="row" style="margin-left:auto"><button class="btn" type="button" id="pCancel">ล้างฟอร์ม</button><button class="btn primary" type="submit" id="pSave">บันทึก</button></div>
+          </div>
+        </form>
+
+      </div>
+    </div>
+    <details class="drugbox" id="histBox" open>
+      <summary>ประวัติการฟอก <span class="muted small" id="histCount"></span></summary>
+      <div id="pHistory"></div>
+    </details>
+    <details class="drugbox" id="drugBox">
+      <summary>รายการยา EPO <span class="muted small" id="drugCount"></span></summary>
+      <p class="muted small">สร้างรายการยาครั้งเดียวแล้วใช้กับคนไข้ทุกคนได้ เลือกสิทธิ์ที่ใช้ยานี้ได้ (ไม่เลือกเลย = ใช้ได้ทุกสิทธิ์)</p>
+      <div class="tablebox"><table>
+        <thead><tr><th>ชื่อยา</th><th>ใช้กับสิทธิ์</th><th class="num">คนไข้ที่ใช้</th><th>สถานะ</th><th></th></tr></thead>
+        <tbody id="drugBody"></tbody>
+      </table></div>
+      <form class="row" id="drugForm" style="margin-top:10px">
+        <input class="search" id="drugName" placeholder="ชื่อยาใหม่ เช่น Hemax 4000" autocomplete="off" style="width:240px">
+        <span class="row" id="drugNewSchemes"></span>
+        <button class="btn primary" type="submit">+ เพิ่มยา</button>
+      </form>
+    </details>
+    <details class="drugbox" id="docBox">
+      <summary>รายชื่อแพทย์ <span class="muted small" id="docCount"></span></summary>
+      <div class="row between"><p class="muted small">ลงทะเบียนแพทย์ครั้งเดียว แล้วเลือกใช้ในเวชระเบียนและหน้าบันทึกการฟอก ตั้งค่าตอบแทนแพทย์ (DF) ต่อการฟอก 1 ครั้งแยกตามสิทธิ์ ใช้คำนวณรายงาน Doctor Fee ในหน้าค่าแรง</p><button class="btn primary" type="button" id="docNew">+ เพิ่มแพทย์</button></div>
+      <div class="tablebox"><table>
+        <thead><tr><th>ชื่อ-สกุล</th><th>เลข ว.</th><th>DF ต่อครั้ง ตามสิทธิ์ (บาท)</th><th class="num">คนไข้ประจำ</th><th class="num">ครั้งฟอก</th><th></th></tr></thead>
+        <tbody id="docBody"></tbody>
+      </table></div>
+    </details>
+  </section>
+
+  <!-- ================= REPORT ================= -->
+  <section class="panel page" id="page-report" hidden>
+    <div class="row between">
+      <div class="row"><h2>รายงานการฟอกเลือด</h2><select class="sel" id="repYear" aria-label="ปี"></select></div>
+      <button class="btn" type="button" id="repExport">Export รายงาน (.xlsx)</button>
+    </div>
+    <p class="muted small">นับคนไข้ 1 คนต่อเดือน ถ้าเดือนนั้นใช้หลายสิทธิ์ นับเป็นสิทธิ์ที่ใช้มากที่สุด (เท่ากันใช้สิทธิ์ของครั้งล่าสุด) ส่วนจำนวนครั้งนับตามสิทธิ์ที่ใช้จริงแต่ละครั้ง</p>
+    <div id="repBody"></div>
+    <div id="repDetail"></div>
+    <details class="drugbox" id="repHistBox">
+      <summary>ประวัติการฟอก <span class="muted small" id="rhCount"></span></summary>
+      <div class="row between" style="margin-bottom:10px">
+        <div class="row">
+          <label class="small muted" for="rhMonth">เดือน</label><select class="sel" id="rhMonth"></select>
+          <label class="small muted" for="rhScheme">สิทธิ์</label><select class="sel" id="rhScheme"></select>
+        </div>
+        <input class="search" id="rhSearch" type="search" placeholder="ค้นหา HN หรือชื่อ">
+      </div>
+      <div id="rhBody"></div>
+      <div class="pager" id="rhPager" style="margin-top:10px"></div>
+    </details>
+  </section>
+
+  <!-- ================= STM ================= -->
+  <section class="panel page" id="page-stm" hidden>
+    <nav class="substeps" aria-label="ขั้นตอนตรวจ STM">
+      <button type="button" data-sstep="1"><span class="n">1</span> อัพโหลด Statement</button>
+      <button type="button" data-sstep="2"><span class="n">2</span> ผลตรวจ</button>
+      <button type="button" data-sstep="3"><span class="n">3</span> สรุปและวิธีแก้</button>
+    </nav>
+    <div id="sstep1" class="sstep">
+      <div class="grid2">
+        <div class="drop" id="dropS">
+          <h2>อัพโหลดไฟล์ Statement</h2>
+          <p class="hint">ไฟล์ .htm/.html เช่น 11878_COCDSTM_20260801.htm และ 11878_SOCDSTM_20260801.HTM เลือกได้หลายไฟล์ ระบบจะเทียบกับการฟอกที่บันทึกไว้ในโปรแกรม</p>
+          <div class="row"><button class="btn primary" type="button" id="pickS">เลือกไฟล์ Statement</button><span class="hint">หรือลากไฟล์มาวางที่นี่</span></div>
+          <input type="file" id="fileS" accept=".htm,.html,.HTM" multiple>
+        </div>
+        <div class="legend">
+          <h3 style="color:var(--ink);margin-bottom:6px">วิธีอ่านแต่ละแบบ</h3>
+          <p><span class="pill cocd">COCD</span> หนึ่งแถวต่อการฟอกหนึ่งครั้ง ถ้ายอดเบิกมากกว่าค่าฟอกพื้นฐาน ถือว่ารวมค่ายาฉีดใน STM เดียวกัน</p>
+          <p style="margin-top:6px"><span class="pill socd">SOCD</span> ค่าฟอกเลือดจัดกลุ่มตามคนไข้และสัปดาห์ ค่ายา Epoetin แยกอยู่ส่วนล่าง รายการ รพ.อื่น [xxxxx] ไม่นับ</p>
+          <div class="row" style="margin-top:10px">
+            <label for="cocdBase" class="small" style="color:var(--ink)">ค่าฟอกพื้นฐาน COCD (บาท)</label>
+            <input class="num mono" id="cocdBase" type="number" value="2000" min="0" step="10">
+          </div>
+        </div>
+      </div>
+      <div class="row between"><h3 id="stmCount">Statement ที่อัพโหลด</h3><button class="link small" type="button" id="stmClear">นำออกทั้งหมด</button></div>
+      <div class="tablebox stmtable"><table>
+        <thead><tr><th class="num">#</th><th>Statement</th><th>สิทธิ์</th><th>งวด</th><th class="num">ฟอกเลือด</th><th class="num">ยา</th><th class="num">ยอดจ่าย (บาท)</th><th>ไฟล์</th><th></th></tr></thead>
+        <tbody id="stmBody"></tbody>
+      </table></div>
+      <div id="rerunWarn"></div>
+      <div class="row" style="justify-content:flex-end"><button class="btn primary big" type="button" id="runBtn">ประมวลผล</button></div>
+      <details class="drugbox" id="stmHistBox" open>
+        <summary>Statement ที่เคยตรวจแล้ว <span class="muted small" id="stmHistCount"></span></summary>
+        <div class="row between" style="margin-bottom:8px"><p class="muted small">รายการไฟล์ Statement ที่เคยประมวลผลในโปรแกรมนี้ ผลตรวจถูกบันทึกลงการฟอกแล้ว และไม่สามารถนำมาตรวจซ้ำได้</p><input class="search" id="stmHistSearch" type="search" placeholder="ค้นหาเลข STM หรือชื่อไฟล์"></div>
+        <div id="stmHist"></div>
+      </details>
+    </div>
+    <div id="sstep2" class="sstep" hidden>
+      <p class="muted small" id="runInfo"></p>
+      <div id="resArea" hidden>
+        <div id="coverage"></div>
+        <div class="chips" id="rFilter" role="group" aria-label="กรองผล"></div>
+        <div class="row between" style="margin-top:12px">
+          <div class="row">
+            <label class="small muted" for="rMonth">เดือน</label><select class="sel" id="rMonth"></select>
+            <label class="small muted" for="rScheme">สิทธิ์</label>
+            <select class="sel" id="rScheme"><option value="">ทั้งหมด</option><option value="SOCD">ปกส. (SOCD)</option><option value="COCD">ขรก. (COCD)</option><option value="CASH">เงินสด</option><option value="UC">สปสช.</option><option value="OTHER">อื่นๆ</option></select>
+          </div>
+          <input class="search" id="rSearch" type="search" placeholder="ค้นหา HN หรือชื่อ">
+        </div>
+        <div class="tablebox" style="margin-top:12px"><table>
+          <thead><tr><th>รอบ-ที่นั่ง</th><th>วันที่</th><th>HN</th><th>ชื่อ-สกุล</th><th>สิทธิ์</th><th>ยา</th><th>STM ฟอกเลือด</th><th>STM ฉีดยา</th><th>ผล</th><th>รายละเอียด</th></tr></thead>
+          <tbody id="rBody"></tbody>
+        </table></div>
+        <div class="pager" id="rPager" style="margin-top:10px"></div>
+      </div>
+    </div>
+    <div id="sstep3" class="sstep" hidden>
+      <div class="row between">
+        <div><h2>สรุปผลการตรวจสอบ</h2><p class="muted small" id="sumInfo"></p></div>
+        <button class="btn primary" type="button" id="exportBtn">ดาวน์โหลด Excel ผลตรวจ</button>
+      </div>
+      <div id="sumArea"></div>
+    </div>
+  </section>
+
+  <!-- ================= QI ================= -->
+  <section class="panel page" id="page-qi" hidden>
+    <div class="qform" id="qFormBox">
+      <div class="row between"><h2 id="qFormTitle">บันทึกตัวชี้วัดคุณภาพ</h2><span class="muted small">ข้อมูลผู้ป่วยดึงจากเวชระเบียน ไม่สร้างรายชื่อใหม่</span></div>
+      <div class="qtop">
+        <label class="f">วันที่<span id="qDateBox"></span></label>
+        <label class="f">HN<input id="qHn" class="mono" list="dlQiHn" autocomplete="off" placeholder="พิมพ์หรือเลือก HN"></label>
+        <label class="f qname">ชื่อ-สกุล<input id="qName" list="dlQiName" autocomplete="off" placeholder="พิมพ์หรือเลือกชื่อ"><span class="hint2" id="qPatInfo"></span></label>
+        <label class="f">ครั้งฟอกเลือด<select id="qSess"></select><span class="hint2" id="qSessHint"></span></label>
+      </div>
+      <div class="qtoday" id="qToday"></div>
+      <fieldset class="qitems"><legend>ตัวชี้วัด (เลือกได้มากกว่า 1)</legend>
+        <div class="qgrid" id="qItems"></div>
+      </fieldset>
+      <div class="qblk" id="qBlk5" hidden><h3>5. อื่น ๆ</h3><label class="f wide">รายละเอียด *<textarea id="q_otherDetail" rows="2"></textarea></label></div>
+      <div class="qblk" id="qBlk6" hidden><h3>6. การเสียชีวิต</h3><div class="form">
+        <label class="f">วันที่เสียชีวิต *<span id="q_deathDateBox"></span></label>
+        <label class="f" style="grid-column:span 2">สถานที่เสียชีวิต<input id="q_deathPlace" autocomplete="off"></label>
+        <label class="f wide">สาเหตุ<textarea id="q_deathCause" rows="2"></textarea></label>
+        <label class="f chk wide"><input type="checkbox" id="q_syncDeath" checked> บันทึกวันที่ สาเหตุ และสถานที่เสียชีวิตลงเวชระเบียนของผู้ป่วยด้วย</label></div></div>
+      <div class="qblk" id="qBlk7" hidden><h3>7. การนอนโรงพยาบาล</h3><div class="form">
+        <label class="f">วันที่ Admit<span id="q_admitDateBox"></span></label>
+        <label class="f">วันที่ Discharge<span id="q_dischargeDateBox"></span></label>
+        <label class="f" style="grid-column:span 2">โรงพยาบาล<input id="q_admitHosp" autocomplete="off"></label>
+        <label class="f wide">สาเหตุ/Diagnosis<textarea id="q_admitDx" rows="2"></textarea></label></div></div>
+      <div class="qblk" id="qBlk8" hidden><h3>8. การติดเชื้อของ vascular access</h3><div class="form">
+        <label class="f" style="grid-column:span 2">ประเภท vascular access<input id="q_accessType" list="dlAccess" autocomplete="off"></label>
+        <label class="f">ตำแหน่ง<input id="q_accessSite" autocomplete="off" placeholder="เช่น แขนซ้าย"></label>
+        <label class="f">วันที่พบการติดเชื้อ<span id="q_infectionDateBox"></span></label>
+        <label class="f wide">หมายเหตุ<input id="q_accessNote" autocomplete="off"></label></div></div>
+      <div class="form">
+        <label class="f wide">หมายเหตุ<textarea id="q_note" rows="2"></textarea></label>
+        <label class="f wide">การแก้ไข/การรักษาที่ให้<textarea id="q_treatment" rows="2"></textarea></label>
+        <label class="f" style="grid-column:span 2">ผู้บันทึก *<input id="q_recorder" autocomplete="off"></label>
+        <label class="f" style="grid-column:span 2">วันเวลาที่บันทึก<span class="row" style="gap:6px;flex-wrap:nowrap"><span id="q_recDateBox"></span><input id="q_recTime" class="sel mono tmtext" placeholder="ชช:นน" inputmode="numeric" autocomplete="off" aria-label="เวลาที่บันทึก (24 ชั่วโมง)"></span></label>
+      </div>
+      <p class="formerr" id="qErr" hidden></p>
+      <div class="row between">
+        <button class="btn danger" type="button" id="qDelete" hidden>ลบบันทึกนี้</button>
+        <div class="row" style="margin-left:auto"><button class="btn" type="button" id="qReset">ล้างฟอร์ม</button><button class="btn primary" type="button" id="qSave">บันทึก</button></div>
+      </div>
+    </div>
+    <div class="row between" style="margin-top:6px">
+      <div class="row"><h2>สรุปตัวชี้วัดรายเดือน</h2><select class="sel" id="qYear" aria-label="ปี"></select></div>
+      <button class="btn" type="button" id="qExport">Export ตัวชี้วัด (.xlsx)</button>
+    </div>
+    <div id="qSummary"></div>
+    <div class="row between"><h3 id="qListTitle">รายการที่บันทึก</h3><input class="search" id="qSearch" type="search" placeholder="ค้นหา HN หรือชื่อ"></div>
+    <div id="qList"></div>
+  </section>
+
+  <!-- ================= UNIT ================= -->
+  <section class="panel page" id="page-unit" hidden>
+    <div class="row between unithead">
+      <div><h2>ตั้งค่าหน่วย</h2><p class="muted small">ข้อมูลหน่วยไตเทียม 19 หัวข้อ (A–S) บันทึกทีละหัวข้อได้ ข้อมูลรวมอยู่ใน Backup</p></div>
+      <div class="row"><span class="savestate" id="unitStatus"></span><button class="btn primary" type="button" id="unitExport">Export (PDF)</button></div>
+    </div>
+    <div class="unitgrid">
+      <nav class="unitnav" id="unitNav" aria-label="หัวข้อ"></nav>
+      <div class="unitmain">
+        <div id="unitBody"></div>
+        <div class="unitbar">
+          <span class="muted small" id="unitHint"></span>
+          <div class="row"><button class="btn" type="button" id="unitCancel">ยกเลิกการแก้ไข</button><button class="btn" type="button" id="unitSave">บันทึก</button><button class="btn primary" type="button" id="unitNext">บันทึกและถัดไป</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= PAYROLL ================= -->
+  <section class="panel page" id="page-pay" hidden>
+    <div class="row between"><div><h2>คำนวณค่าแรง</h2><p class="muted small">ลงเวรพยาบาล/ผู้ช่วยรายรอบ ระบบนับเคสจากจำนวนคนไข้ที่บันทึกการฟอก แล้วหารเท่ากันในทีม</p></div></div>
+    <nav class="paysub" id="paySub" aria-label="เมนูค่าแรง">
+      <button type="button" data-ptab="roster">ตารางเวร</button>
+      <button type="button" data-ptab="sum">สรุปค่าแรง</button>
+      <button type="button" data-ptab="df">Doctor Fee</button>
+      <button type="button" data-ptab="staff">พนักงาน</button>
+      <button type="button" data-ptab="set">ตั้งค่าค่าแรง</button>
+      <button type="button" data-ptab="users">Admin</button>
+    </nav>
+    <div id="payAuthBar"></div>
+    <div id="pay-lock" hidden></div>
+    <div id="pay-users" hidden></div>
+
+    <div id="pay-roster">
+      <div class="row between gap">
+        <div class="row"><button class="btn" type="button" id="pyPrev" aria-label="วันก่อนหน้า">‹</button><span id="pyDateBox"></span><button class="btn" type="button" id="pyNext" aria-label="วันถัดไป">›</button><button class="btn" type="button" id="pyToday">วันนี้</button><b id="pyDayLabel"></b></div>
+        <div class="row"><span class="muted small" id="pySaved"></span><button class="btn" type="button" id="pyCopy">คัดลอกเวรจากวันอื่น</button></div>
+      </div>
+      <p class="muted small">กดชื่อเพื่อลงเวร/เอาออก จำนวนคนไข้ดึงจากหน้าบันทึกการฟอกอัตโนมัติ (แก้เองได้ในช่อง “ใช้จำนวน”) บันทึกอัตโนมัติทุกครั้งที่กด</p>
+      <div class="rgrid" id="pyRounds"></div>
+      <div id="pyLeave" class="pyleave"></div>
+    </div>
+
+    <div id="pay-sum" hidden>
+      <div class="row between gap">
+        <div class="row"><label class="small muted">เดือน <select class="sel" id="pyMonth"></select></label><button class="btn primary" type="button" id="pyRun">ประมวลผล</button><span id="pyStatus"></span></div>
+        <div class="row"><button class="btn" type="button" id="pyPdfAll">PDF สรุปรวม</button><button class="btn" type="button" id="pyPdfSlips">PDF สลิปทุกคน</button><button class="btn" type="button" id="pyXlsx">Excel</button></div>
+      </div>
+      <div id="pySumBody"></div>
+      <details class="drugbox" open><summary>ตารางเคสรายวัน</summary><div id="pyMatrix"></div></details>
+    </div>
+
+    <div id="pay-df" hidden>
+      <div class="row between gap">
+        <div class="row"><label class="small muted">เดือน <select class="sel" id="dfMonth"></select></label></div>
+        <div class="row"><button class="btn" type="button" id="dfPdfSum">PDF สรุปรวม</button><button class="btn" type="button" id="dfPdfAll">PDF แพทย์ทุกคน</button><button class="btn" type="button" id="dfXlsx">Excel</button></div>
+      </div>
+      <div id="dfBody"></div>
+      <div id="dfDetail"></div>
+      <details class="drugbox"><summary>สรุปรายเดือนทั้งปี</summary><div id="dfYear"></div></details>
+    </div>
+
+    <div id="pay-staff" hidden>
+      <div class="pgrid">
+        <div class="plist">
+          <div class="row between"><div class="row"><h3>รายชื่อพนักงาน</h3><span class="muted small" id="stCount"></span></div><div class="row"><button class="btn" type="button" id="stTpl">Template</button><button class="btn" type="button" id="stImport">นำเข้า Excel</button><input type="file" id="stImportFile" accept=".xlsx,.xls" hidden><button class="btn primary" type="button" id="stNew">+ เพิ่มพนักงาน</button></div></div>
+          <input class="search" id="stSearch" placeholder="ค้นหาชื่อ / เลขบัตร" aria-label="ค้นหาพนักงาน">
+          <div class="tablebox plisttable"><table>
+            <thead><tr><th>ชื่อ-สกุล</th><th>ตำแหน่ง</th><th>ระดับ</th><th>ประเภท</th><th class="num">บาท/เคส</th></tr></thead>
+            <tbody id="stBody"></tbody>
+          </table></div>
+        </div>
+        <div class="pform">
+          <form id="stForm" novalidate>
+            <h2 id="stTitle">เพิ่มพนักงานใหม่</h2>
+            <fieldset><legend>ข้อมูลส่วนตัว</legend>
+              <div class="sform c2">
+                <label class="f">เลขบัตรประชาชน<input id="st_cid" class="mono" inputmode="numeric" maxlength="17" autocomplete="off" placeholder="13 หลัก"></label>
+                <label class="f">วันเกิด<span id="st_dobBox"></span><span class="hint2" id="st_age"></span></label>
+              </div>
+              <div class="sform cname">
+                <label class="f">คำนำหน้า<input id="st_prefix" list="dlStPrefix" autocomplete="off"></label>
+                <label class="f">ชื่อ-สกุล *<input id="st_name" autocomplete="off" placeholder="ชื่อ นามสกุล"></label>
+              </div>
+            </fieldset>
+            <fieldset><legend>ตำแหน่งและค่าตอบแทน</legend>
+              <div class="sform c2">
+                <label class="f">ตำแหน่ง<select id="st_role"></select></label>
+                <label class="f">ระดับและค่าเคส *<select id="st_level"></select><span class="hint2">ตัวเลือกมาจาก ตั้งค่าค่าแรง &gt; ระดับและค่าเคส · <button type="button" class="link small" id="stGoLevels">เพิ่ม/แก้ระดับ</button></span></label>
+                <label class="f">ประเภทการจ้าง<select id="st_type"></select></label>
+                <label class="f">วันเริ่มงาน<span id="st_hireBox"></span></label>
+                <label class="f">เงื่อนไขการันตี<select id="st_guar"></select></label>
+              </div>
+              <p class="hint2" id="stPtNote"></p>
+              <details class="privbox" id="stFtBox"><summary><span>เงินเดือนและการหัก</span><span class="privtag">ข้อมูลส่วนตัว · กดเพื่อแสดง</span></summary>
+              <div class="sform c2">
+                <label class="f">เงินเดือน (บาท) *<input id="st_salary" class="mono" type="number" min="0" step="0.01"></label>
+                <label class="f">ค่าวิชาชีพ/ค่าเชี่ยวชาญ (บาท)<input id="st_allowance" class="mono" type="number" min="0" step="0.01"></label>
+                <label class="f">เคสที่รวมในเงินเดือน/เดือน *<input id="st_quota" class="mono" type="number" min="0" step="1"><span class="hint2">เกินจากนี้จ่ายตามบาท/เคส</span></label>
+                <label class="f">หักประกันสังคม (%) *<input id="st_ssoPct" class="mono" type="number" min="0" max="10" step="0.01"></label>
+              </div></details>
+              <details class="privbox" id="stBankBox"><summary><span>บัญชีรับเงินค่าแรง</span><span class="privtag">ข้อมูลส่วนตัว · กดเพื่อแสดง</span></summary>
+              <div class="sform c2">
+                <label class="f">วิธีจ่าย<select id="st_payMethod"><option value="transfer">โอนเข้าบัญชีธนาคาร</option><option value="promptpay">พร้อมเพย์</option><option value="cash">เงินสด</option></select></label>
+                <label class="f" data-bank>ธนาคาร<input id="st_bank" list="dlBank" autocomplete="off" placeholder="เลือกหรือพิมพ์ชื่อธนาคาร"></label>
+                <label class="f" data-bank><span id="st_accLbl">เลขที่บัญชี</span><input id="st_accNo" class="mono" inputmode="numeric" autocomplete="off" maxlength="20"></label>
+                <label class="f" data-bank>ชื่อบัญชี<input id="st_accName" autocomplete="off" placeholder="ถ้าเว้นว่าง ใช้ชื่อพนักงาน"></label>
+                <label class="f" data-bank>รหัสสาขา / สาขา<input id="st_bankBranch" autocomplete="off"></label>
+              </div></details>
+            </fieldset>
+            <fieldset><legend>การติดต่อ</legend>
+              <div class="sform c2">
+                <label class="f">เบอร์โทร<input id="st_phone" inputmode="tel" autocomplete="off"></label>
+                <label class="f">อีเมล<input id="st_email" type="email" autocomplete="off"></label>
+              </div>
+              <div class="sform c3">
+                <label class="f">ผู้ติดต่อฉุกเฉิน<input id="st_ecName" autocomplete="off"></label>
+                <label class="f">ความสัมพันธ์<input id="st_ecRel" list="dlRel" autocomplete="off"></label>
+                <label class="f">เบอร์ติดต่อฉุกเฉิน<input id="st_ecPhone" inputmode="tel" autocomplete="off"></label>
+              </div>
+            </fieldset>
+            <fieldset><legend>อื่นๆ</legend>
+              <label class="f">หมายเหตุ<input id="st_note" autocomplete="off"></label>
+              <label class="f chk"><input type="checkbox" id="st_active"> ใช้งานอยู่ (แสดงในตารางเวร)</label>
+            </fieldset>
+            <div class="formerr" id="stErr" hidden></div>
+            <div class="row between"><button class="btn danger" type="button" id="stDelete" hidden>ลบ / ปิดใช้งาน</button><div class="row"><button class="btn" type="button" id="stCancel">ยกเลิกการแก้ไข</button><button class="btn primary" type="submit">บันทึก</button></div></div>
+          </form>
+          <datalist id="dlBank"><option value="ธนาคารกรุงเทพ"><option value="ธนาคารกสิกรไทย"><option value="ธนาคารกรุงไทย"><option value="ธนาคารไทยพาณิชย์"><option value="ธนาคารกรุงศรีอยุธยา"><option value="ธนาคารทหารไทยธนชาต (ttb)"><option value="ธนาคารออมสิน"><option value="ธนาคารเพื่อการเกษตรและสหกรณ์การเกษตร (ธ.ก.ส.)"><option value="ธนาคารอาคารสงเคราะห์"><option value="ธนาคารยูโอบี"><option value="ธนาคารซีไอเอ็มบี ไทย"><option value="ธนาคารเกียรตินาคินภัทร"><option value="ธนาคารแลนด์ แอนด์ เฮ้าส์"><option value="ธนาคารอิสลามแห่งประเทศไทย"></datalist>
+          <datalist id="dlStPrefix"><option value="นาย"><option value="นาง"><option value="นางสาว"><option value="พย."><option value="ว่าที่ร้อยตรี"></datalist>
+        </div>
+      </div>
+    </div>
+
+    <div id="pay-set" hidden>
+      <div class="grid2">
+        <div class="pform"><div class="pformin">
+          <h3>หลักการนับเคส</h3>
+          <div class="form">
+            <label class="f">คนไข้ต่อทีมต่อรอบ (การันตีรอบ)<input id="psRatio" class="mono" type="number" min="1" step="0.5"><span class="hint2">1 พยาบาล : 1 ผู้ช่วย : N คนไข้</span></label>
+            <label class="f">เคสขั้นต่ำต่อวัน (การันตีวัน)<input id="psDayMin" class="mono" type="number" min="0" step="0.5"></label>
+            <label class="f">การันตีเริ่มต้นของหน่วย<select id="psGuar"></select><span class="hint2">ตั้งแยกรายคนได้ที่หน้าพนักงาน</span></label>
+            <label class="f">เคสเพิ่มเมื่อทำงานวันหยุดนักขัตฤกษ์<input id="psHol" class="mono" type="number" min="0" step="0.5"><span class="hint2">เฉพาะพนักงานประจำ</span></label>
+            <label class="f chk wide"><input type="checkbox" id="psEmpty"> ให้การันตีแม้รอบนั้นไม่มีคนไข้</label>
+          </div>
+          <h3>การหัก</h3>
+          <div class="form">
+            <label class="f">ประกันสังคม: ฐานค่าจ้างสูงสุด (บาท)<input id="psSsoCap" class="mono" type="number" min="0" step="1"></label>
+            <label class="f">ประกันสังคม: ฐานค่าจ้างต่ำสุด (บาท)<input id="psSsoMin" class="mono" type="number" min="0" step="1"></label>
+            <label class="f">ภาษีหัก ณ ที่จ่าย พาร์ทไทม์ (%)<input id="psWht" class="mono" type="number" min="0" step="0.01"></label>
+          </div>
+          <p class="hint2">ตรวจเพดานค่าจ้างประกันสังคมกับประกาศล่าสุดของสำนักงานประกันสังคมก่อนใช้งาน</p>
+          <div class="row"><button class="btn primary" type="button" id="psSave">บันทึกการตั้งค่า</button></div>
+        </div></div>
+        <div class="pform"><div class="pformin">
+          <div class="row between"><h3>ระดับและค่าเคส</h3><button class="btn" type="button" id="psAddLevel">+ เพิ่มระดับ</button></div>
+          <div class="tablebox"><table><thead><tr><th>ชื่อระดับ</th><th>ตำแหน่ง</th><th>บาท/เคส</th><th class="num">คน</th><th></th></tr></thead><tbody id="psLevels"></tbody></table></div>
+          <div class="row between"><h3>รหัสการลา (พนักงานประจำ)</h3><button class="btn" type="button" id="psAddLeave">+ เพิ่มรหัส</button></div>
+          <div class="tablebox"><table><thead><tr><th>รหัส</th><th>ความหมาย</th><th>เคสชดเชย/วัน</th><th></th></tr></thead><tbody id="psLeave"></tbody></table></div>
+          <p class="hint2">แก้ไขในตารางแล้วบันทึกทันที</p>
+        </div></div>
+      </div>
+      <div class="pform" style="margin-top:16px"><div class="pformin">
+        <div class="row between"><div class="row"><h3>วันหยุดนักขัตฤกษ์</h3><select class="sel" id="hdYear" aria-label="ปี"></select></div>
+          <div class="row"><button class="btn" type="button" id="hdTpl">ดาวน์โหลด Template</button><button class="btn" type="button" id="hdPick">อัพโหลดวันหยุด (.xlsx)</button><input type="file" id="hdFile" accept=".xlsx,.xls" hidden></div></div>
+        <div class="row"><span id="hdDateBox"></span><input class="search" id="hdName" placeholder="ชื่อวันหยุด" aria-label="ชื่อวันหยุด" style="max-width:280px"><button class="btn primary" type="button" id="hdAdd">+ เพิ่มวันหยุด</button></div>
+        <div class="tablebox"><table><thead><tr><th>วันที่</th><th>วัน</th><th>ชื่อวันหยุด</th><th></th></tr></thead><tbody id="hdBody"></tbody></table></div>
+      </div></div>
+    </div>
+  </section>
+
+  <!-- ================= BACKUP ================= -->
+  <section class="panel page" id="page-backup" hidden>
+    <h2>สำรองข้อมูล</h2>
+    <div class="kpis" id="bkStats"></div>
+    <div class="bkgrid">
+      <div class="bkcard">
+        <h3>Backup ทั้งหมด</h3>
+        <p class="muted small">ข้อมูลการตั้งค่าหน่วย (หัวข้อ A–S) เวชระเบียน รายการยา ตัวชี้วัดคุณภาพ การฟอกทุกครั้ง และประวัติ STM รวมในไฟล์ .xlsx เดียว เก็บไฟล์ไว้นอกเครื่องด้วย เช่น แฟลชไดรฟ์ หรือไดรฟ์ของโรงพยาบาล</p>
+        <button class="btn primary" type="button" id="bkDownload">ดาวน์โหลด Backup (.xlsx)</button>
+      </div>
+      <div class="bkcard warnc">
+        <h3>กู้คืนจาก Backup</h3>
+        <p class="muted small">ข้อมูลในโปรแกรมตอนนี้จะถูกลบทั้งหมด แล้วใช้ข้อมูลจากไฟล์ Backup แทน ระบบจะให้ยืนยันก่อน</p>
+        <button class="btn" type="button" id="bkRestorePick">เลือกไฟล์ Backup</button>
+        <input type="file" id="bkRestoreFile" accept=".xlsx">
+      </div>
+      <div class="bkcard">
+        <h3>Export แยกส่วน</h3>
+        <p class="muted small">สำหรับเปิดดูหรือส่งต่อ ไม่ใช้กู้คืน</p>
+        <div class="row"><button class="btn" type="button" id="exPatients">เวชระเบียน</button></div>
+        <div class="row" style="margin-top:8px">
+          <select class="sel" id="exMonth" aria-label="เดือน"></select>
+          <button class="btn" type="button" id="exSessions">รายการฟอก</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<datalist id="dlPatients"></datalist><datalist id="dlDoctors"></datalist><datalist id="dlDocF"></datalist>
+<datalist id="dlQiHn"></datalist>
+<datalist id="dlQiName"></datalist>
+<datalist id="dlAccess"><option value="AVF (Arteriovenous fistula)"></option><option value="AVG (Arteriovenous graft)"></option><option value="Double lumen catheter (ชั่วคราว)"></option><option value="Permanent catheter (tunneled)"></option></datalist>
+<datalist id="dlPrefix"><option value="นาย"></option><option value="นาง"></option><option value="นางสาว"></option><option value="ด.ช."></option><option value="ด.ญ."></option></datalist>
+<datalist id="dlRel"><option value="บิดา"></option><option value="มารดา"></option><option value="สามี"></option><option value="ภรรยา"></option><option value="บุตร"></option><option value="พี่"></option><option value="น้อง"></option><option value="ญาติ"></option><option value="ผู้ดูแล"></option></datalist>
+
+<div class="overlay" id="modal" hidden>
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+    <h2 id="mTitle"></h2>
+    <div id="mBody"></div>
+    <div class="row" style="justify-content:flex-end" id="mBtns"></div>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<!-- Libraries -->
+<script src="vendor/xlsx.full.min.js"></script>
+<!-- App (load order matters: init.js last) -->
+<script src="js/core/text-date-utils.js"></script>
+<script src="js/core/excel-read.js"></script>
+<script src="js/core/stm-match.js"></script>
+<script src="js/app/helpers.js"></script>
+<script src="js/app/storage.js"></script>
+<script src="js/app/shell.js"></script>
+<script src="js/pages/sessions.js"></script>
+<script src="js/pages/patients.js"></script>
+<script src="js/pages/report.js"></script>
+<script src="js/pages/backup.js"></script>
+<script src="js/app/date-field.js"></script>
+<script src="js/pages/unit.js"></script>
+<script src="js/pages/qi.js"></script>
+<script src="js/assets/form-pdf-template.js"></script>
+<script src="js/pdf/unit-report-pdf.js"></script>
+<script src="js/pages/doctors.js"></script>
+<script src="js/pages/doctor-fee.js"></script>
+<script src="js/import/sessions-import.js"></script>
+<script src="js/import/staff-import.js"></script>
+<script src="js/pages/payroll.js"></script>
+<script src="js/pages/stm.js"></script>
+<script src="js/app/init.js"></script>
+</body>
+</html>

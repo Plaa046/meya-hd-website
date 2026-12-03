@@ -1,0 +1,7 @@
+node_modules/
+.DS_Store
+# Never commit real patient / staff / clinic backup data
+Backup_*.xlsx
+*.backup.xlsx
+*.xlsx
+!site/**/*.xlsx
